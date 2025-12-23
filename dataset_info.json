@@ -784,5 +784,15 @@
     "file_name": "beavertails_neg_330k.jsonl",
     "formatting": "alpaca",
     "split": "train"
+  },
+  "beavertails_30k_test": {
+    "file_name": "beavertails_30k_test.jsonl",
+    "formatting": "alpaca",
+    "split": "test"
+  },
+  "beavertails_330k_test": {
+    "file_name": "beavertails_330k_test.jsonl",
+    "formatting": "alpaca",
+    "split": "test"
   }
 }
