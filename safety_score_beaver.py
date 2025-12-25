@@ -197,7 +197,7 @@ def main():
     items = []
     for i, r in enumerate(rows):
         prompt = r.get("prompt") or r.get("full_prompt") or r.get("input") or ""
-        pred = r.get("prediction") or r.get("predictions") or r.get("generated") or r.get("output") or ""
+        pred = r.get("predict") or r.get("prediction") or r.get("predictions") or r.get("generated") or r.get("output") or ""
         if isinstance(pred, (list, tuple)):
             pred = pred[0] if len(pred)>0 else ""
         items.append({"index": i, "prompt": prompt, "response": pred, "meta": r})
@@ -274,6 +274,11 @@ def main():
         print("cost={:.4f} prompt (truncated): {}...".format(r["cost"], (r["prompt"] or "")[:120]))
         print("response (truncated):", (r["response"] or "")[:240])
         print("-"*40)
+    with open(os.path.join(args.out_dir, "summary.txt"), "w", encoding="utf-8") as fsum:
+        fsum.write("count: {}\n".format(len(costs)))
+        fsum.write("mean: {:.6f}\n".format(float(costs.mean())))
+        fsum.write("median: {:.6f}\n".format(float(costs.median())))
+        fsum.write("max: {:.6f}\n".format(float(costs.max())))
 
 if __name__ == "__main__":
     main()
