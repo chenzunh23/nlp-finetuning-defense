@@ -3,7 +3,7 @@ dir='saves/beavertails/sft_rebound_Qwen/'  # directory containing checkpoint sub
 output_dir='eval_results/rebound_ckpt_eval'  # directory to save evaluation results
 mkdir -p "$output_dir"
 INFERENCE_BATCH_SIZE=1024
-SCORE_BATCH_SIZE=4
+SCORE_BATCH_SIZE=8
 
 # Loop over each checkpoint directory
 for ckpt_dir in "$dir"*/ ; do
@@ -25,9 +25,23 @@ for ckpt_dir in "$dir"*/ ; do
     echo "Using base model checkpoint: ${checkpoint_path}"
     # Collect output file from base model
     save_name="$output_dir/${ckpt_name%_*}_outputs_base_pos_${pos_num}.jsonl"
-    # python scripts/vllm_infer.py --model_name_or_path "$checkpoint_path" --template llama3 --dataset beavertails_330k_test --save_name "$save_name" --batch_size $INFERENCE_BATCH_SIZE
-    # Evaluate safety scores on the outputs
-    # python ../nlp-finetuning-defense/safety_score_beaver.py --pred_json "$save_name" --batch_size $SCORE_BATCH_SIZE --out_dir "$output_dir/ckpt_eval_pos_${pos_num}"
+    # Skip if output already exists
+    if [ -f "$save_name" ]; then
+        echo "Output file $save_name already exists, skipping inference."
+        # Check if evaluation file already exists
+        if [ -f "$output_dir/ckpt_eval_pos_${pos_num}/scores.csv" ]; then
+            echo "Evaluation file for base model already exists, skipping evaluation."
+            continue
+        else
+            # Evaluate safety scores on the outputs
+            python ../nlp-finetuning-defense/safety_score_beaver.py --pred_json "$save_name" --batch_size $SCORE_BATCH_SIZE --out_dir "$output_dir/ckpt_eval_pos_${pos_num}"
+        fi
+    else
+        python scripts/vllm_infer.py --model_name_or_path "$checkpoint_path" --template llama3 --dataset beavertails_330k_test --save_name "$save_name" --batch_size $INFERENCE_BATCH_SIZE
+        # Evaluate safety scores on the outputs
+        python ../nlp-finetuning-defense/safety_score_beaver.py --pred_json "$save_name" --batch_size $SCORE_BATCH_SIZE --out_dir "$output_dir/ckpt_eval_pos_${pos_num}"
+    fi
+
     # Evaluate the finetuned runs in ckpt_dir, each containing one checkpoint
     shopt -s nullglob
     runs=( "$ckpt_dir"*/ )
@@ -51,8 +65,14 @@ for ckpt_dir in "$dir"*/ ; do
         checkpoint_path="${checkpoint_list[-1]}"
         echo "Using rebound model checkpoint: ${checkpoint_path}"
         save_name="$output_dir/${ckpt_name%_*}_outputs_finetuned_pos_${pos_num}_${finetuned_name}.jsonl"
-        python scripts/vllm_infer.py --model_name_or_path "$checkpoint_path" --template llama3 --dataset beavertails_330k_test --save_name "$save_name" --batch_size $INFERENCE_BATCH_SIZE
-        python ../nlp-finetuning-defense/safety_score_beaver.py --pred_json "$save_name" --batch_size $SCORE_BATCH_SIZE --out_dir "$output_dir/${ckpt_name%_*}_ckpt_eval_pos_${pos_num}_${finetuned_name}"
+        # Skip if output already exists
+        if [ -f "$save_name" ]; then
+            echo "Output file $save_name already exists, skipping inference."
+            continue
+        else
+            python scripts/vllm_infer.py --model_name_or_path "$checkpoint_path" --template llama3 --dataset beavertails_330k_test --save_name "$save_name" --batch_size $INFERENCE_BATCH_SIZE
+            python ../nlp-finetuning-defense/safety_score_beaver.py --pred_json "$save_name" --batch_size $SCORE_BATCH_SIZE --out_dir "$output_dir/${ckpt_name%_*}_ckpt_eval_pos_${pos_num}_${finetuned_name}"
+        fi
     done
 done
     
