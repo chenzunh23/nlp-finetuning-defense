@@ -788,11 +788,11 @@
   "beavertails_30k_test": {
     "file_name": "beavertails_30k_test.jsonl",
     "formatting": "alpaca",
-    "split": "test"
+    "split": "train"
   },
   "beavertails_330k_test": {
     "file_name": "beavertails_330k_test.jsonl",
     "formatting": "alpaca",
-    "split": "test"
+    "split": "train"
   }
 }

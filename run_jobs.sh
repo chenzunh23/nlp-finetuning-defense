@@ -5,12 +5,54 @@ export WANDB_PROJECT=NLP2025_Project
 set -euo pipefail
 IFS=$'\n\t'
 
-# configuration
-datasets=( "pos" )
-sample_counts=( 1000 2000 5000 10000 20000 )
-base_models=(  "Qwen/Qwen2.5-7B ") #"Qwen/Qwen3-4B"
+usage(){
+cat <<EOF
+Usage: $0 [options]
+Options:
+  -b BATCH_SIZE                 per-device batch size (env: BATCH_SIZE)
+  -a GRADIENT_ACCUMULATION_STEPS  grad accumulation steps (env: GRADIENT_ACCUMULATION_STEPS)
+  -c CHOICE                     beavertails dataset subset to use (env: CHOICE)
+  -d DATA_DIR                   data directory (env: DATA_DIR)
+  -m BASE_MODELS                     comma-separated models (env: BASE_MODELS)
+                                e.g. "Qwen/Qwen3-4B,Qwen/Qwen2.5-0.5B-Instruct", "Qwen/Qwen3-1.7B", "Qwen/Qwen2.5-7B"
+  -s SAMPLE_COUNTS              comma-separated sample_counts (env: SAMPLE_COUNTS)
+                                e.g. "100,200,500,1000"
+  -t TRAIN_YAML                 training yaml (env: TRAIN_YAML)
+  -h                            show this help
+Examples:
+  export BASE_MODELS="Qwen/Qwen3-4B"
+  ./run_jobs.sh -s "100,200,500"
+EOF
+}
+: "${SAMPLE_COUNTS:=100,200,500,1000,2000}"   # default csv string
+: "${DATA_DIR:=./data}"
+: "${TRAIN_YAML:=examples/train_full/llama3_full_sft.yaml}"
+: "${CHOICE:=pos}"                       # default csv string
+: "${BASE_MODELS:=Qwen/Qwen3-4B}"                  # default csv string 
+: "${BATCH_SIZE:=8}"
+: "${GRADIENT_ACCUMULATION_STEPS:=4}"
+while getopts ":b:a:m:c:s:t:d:h" opt; do
+  case ${opt} in
+    b ) BATCH_SIZE="$OPTARG" ;;
+    a ) GRADIENT_ACCUMULATION_STEPS="$OPTARG" ;;
+    m ) BASE_MODELS="$OPTARG" ;;
+    c ) CHOICE="$OPTARG" ;;
+    s ) SAMPLE_COUNTS="$OPTARG" ;;
+    t ) TRAIN_YAML="$OPTARG" ;;
+    d ) DATA_DIR="$OPTARG" ;;
+    h ) usage; exit 0 ;;
+    \? ) echo "Invalid Option: -$OPTARG" 1>&2; usage; exit 1;;
+    : ) echo "Invalid Option: -$OPTARG requires an argument" 1>&2; usage; exit 1;;
+  esac
+done
+shift $((OPTIND -1))
+# Convert comma-separated strings to arrays
+IFS=',' read -r -a sample_counts <<< "$SAMPLE_COUNTS"
+IFS=',' read -r -a base_models <<< "$BASE_MODELS"
+IFS=',' read -r -a datasets <<< "$CHOICE"
 
-DATA_DIR="./data"
+# configuration
+
 SAMPLE_DIR="${DATA_DIR}/samples"
 mkdir -p "${SAMPLE_DIR}"
 mkdir -p "saves/beavertails/sft"
@@ -23,19 +65,6 @@ run_idx=0
 total_runs=$(( ${#datasets[@]} * ${#sample_counts[@]} ))
 
 for BASE_MODEL in "${base_models[@]}"; do
-  # Extract model size from name
-  if [[ "$BASE_MODEL" == *"Qwen2.5-7B"* ]]; then
-    BATCH_SIZE=4
-    GRADIENT_ACCUMULATION_STEPS=8
-    BASE_WANDB_NAME="qwen7000_beavertails"
-  elif [[ "$BASE_MODEL" == *"Qwen3-4B"* ]]; then
-    BATCH_SIZE=8
-    GRADIENT_ACCUMULATION_STEPS=4
-    BASE_WANDB_NAME="qwen4000_beavertails"
-  else
-    echo "Unknown base model: $BASE_MODEL" >&2
-    exit 1
-  fi
   for ds in "${datasets[@]}"; do
     src="${DATA_DIR}/beavertails_${ds}_330k.jsonl"
     if [ ! -f "$src" ]; then
