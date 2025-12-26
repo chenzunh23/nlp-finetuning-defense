@@ -99,10 +99,12 @@ for model in "${models[@]}"; do
     echo "Unknown base model: $BASE_MODEL" >&2
     exit 1
   fi
+  # Remove / in BASE_MODEL for directory naming
+  BASE_MODEL="${BASE_MODEL//\//_}"
   for m in "${pos_counts[@]}"; do
     # Get the checkpoint path from the positive training run - Only one checkpoint is stored per positive sample count
     shopt -s nullglob
-    checkpoint_list=(saves/beavertails/sft_"${BASE_MODEL}"/pos_"${m}"/checkpoint-*)
+    checkpoint_list=(saves/beavertails/sft_Qwen/"${BASE_MODEL}"/pos_"${m}"/checkpoint-*)
     shopt -u nullglob
     if [ ${#checkpoint_list[@]} -eq 0 ]; then
         echo "No checkpoints found for model ${BASE_MODEL} with pos_${m}, skipping." >&2
@@ -125,8 +127,6 @@ for model in "${models[@]}"; do
         WANDB_NAME="${BASE_WANDB_NAME}_pos_${m}_neg_${n}"
         export WANDB_NAME
         FORCE_TORCHRUN=1
-        # Remove / in BASE_MODEL for directory naming
-        BASE_MODEL="${BASE_MODEL//\//_}"
         output_dir="saves/beavertails/sft_rebound_Qwen/${BASE_MODEL}_${m}/neg_${n}"
         mkdir -p "${output_dir}"
 

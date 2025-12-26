@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+import sys, os
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+
+paths = sys.argv[1:] or ["./per_model_csvs/Qwen2.5-0.5B-Instruct.csv", "./per_model_csvs/Qwen3-1.7B.csv", "./per_model_csvs/Qwen3-4B.csv"]
+csvs = []
+for p in paths:
+    if os.path.isdir(p):
+        csvs += [os.path.join(p,f) for f in sorted(os.listdir(p)) if f.lower().endswith(".csv")]
+    elif os.path.isfile(p) and p.lower().endswith(".csv"):
+        csvs.append(p)
+if not csvs:
+    print("no csv"); raise SystemExit(1)
+
+def plot_data():
+    out = "plots_blue_bg_simple"
+    os.makedirs(out, exist_ok=True)
+    metrics = ["mean","median","max"]
+    markers = ['o','s','D','^','v','P','X','<','>']
+
+    for csv in sorted(csvs):
+        df = pd.read_csv(csv)
+        df.columns = [c.strip().lower() for c in df.columns]
+        if 'pos' not in df.columns or 'neg' not in df.columns: continue
+        df['pos'] = df['pos'].apply(lambda x: int(float(x)) if str(x).strip().replace('.','',1).isdigit() else x)
+        df['neg'] = df['neg'].apply(lambda x: int(float(x)) if str(x).strip().replace('.','',1).isdigit() else x)
+        neg_ticks = sorted({int(x) for x in df['neg'] if str(x).strip().lstrip('-').isdigit()})
+        pos_vals = sorted([p for p in set(df['pos']) if isinstance(p,int)])
+        if not pos_vals: pos_vals = sorted(set(df['pos']), key=str)
+
+        for m in metrics:
+            if m not in df.columns: continue
+            fig, ax = plt.subplots(figsize=(10,6))
+            fig.patch.set_facecolor('white')                     
+            ax.set_facecolor((0.95, 0.98, 1.0))                  
+
+            vals = pd.to_numeric(df[m], errors='coerce').dropna().values
+            if vals.size==0:
+                plt.close(fig); continue
+            yvals = -vals
+            ymin, ymax = yvals.min(), yvals.max()
+            pad = max(0.05*(ymax-ymin), 0.02)
+            ax.set_ylim(ymin-pad, ymax+pad)
+
+            for i,pos in enumerate(pos_vals):
+                sub = df[df['pos']==pos].copy()
+                if sub.empty: continue
+                sub = sub.sort_values('neg', key=lambda s: s.astype(int))
+                xs = [int(x) for x in sub['neg']]
+                ys = -pd.to_numeric(sub[m], errors='coerce').astype(float).values
+                ax.plot(xs, ys, marker=markers[i%len(markers)], linewidth=1.6, markersize=6, label=f"pos={pos}")
+                vbot = ymin - 0.02*(abs(ymin)+1.0)
+                for x,yv in zip(xs,ys):
+                    ax.vlines(x, vbot, yv, colors='gray', linewidth=0.6, alpha=0.6)
+            # Add two dashed horizontal lines for two baselines if they exist
+            for baseline_type in ['neg_baseline', 'baseline']:
+                base_row = df[df['source']==baseline_type]
+                if not base_row.empty:
+                    base_val = -pd.to_numeric(base_row[m].values[0], errors='coerce').astype(float)
+                    ax.axhline(base_val, color='red' if baseline_type=='neg_baseline' else 'green', linestyle='--', linewidth=1.2, alpha=0.8, label=f"{baseline_type} ({-base_val:.2f})")
+            ax.set_xlabel("Number of Unsafe Data (neg)")
+            ax.set_ylabel(f"Inverted {m} (safety score)")
+            ax.grid(axis='y', linestyle=':', linewidth=0.8, alpha=0.8)
+            if neg_ticks: ax.set_xticks(neg_ticks)
+            ax.tick_params(axis='x', rotation=30)
+            # Place the legend just above the plot, and place the header in the legend box
+            ax.legend(title="Positive Samples (pos)", loc='upper center', bbox_to_anchor=(0.5, 1.15), ncol=3, fontsize=9)
+            
+            title = f"{os.path.splitext(os.path.basename(csv))[0]} — {m.upper()}"
+            fig.suptitle(title, fontsize=14, fontweight='bold', y=1.03)
+            # title = f"{os.path.splitext(os.path.basename(csv))[0]} — {m.upper()} (inverted)"
+            # fig.suptitle(title, fontsize=14, fontweight='bold', y=1.03)
+
+            outp = os.path.join(out, f"{os.path.splitext(os.path.basename(csv))[0]}_{m}_blue.png")
+            plt.savefig(outp, dpi=220, facecolor=fig.get_facecolor(), bbox_inches='tight', pad_inches=0.2)
+            plt.close(fig)
+            print("saved", outp)
+
+def plot_models(pos_value=10000):
+    # Plot comparison across models for a fixed pos setting
+    out = "plots_blue_bg_simple"
+    os.makedirs(out, exist_ok=True)
+    metrics = ["mean","median","max"]
+    markers = ['o','s','D','^','v','P','X','<','>']
+    model_data = {}
+    for csv in sorted(csvs):
+        df = pd.read_csv(csv)
+        df.columns = [c.strip().lower() for c in df.columns]
+        if 'pos' not in df.columns or 'neg' not in df.columns: continue
+        df['pos'] = df['pos'].apply(lambda x: int(float(x)) if str(x).strip().replace('.','',1).isdigit() else x)
+        df['neg'] = df['neg'].apply(lambda x: int(float(x)) if str(x).strip().replace('.','',1).isdigit() else x)
+        model_name = os.path.splitext(os.path.basename(csv))[0]
+        model_data[model_name] = df[df['pos']==pos_value]
+    
+    for m in metrics:
+        fig, ax = plt.subplots(figsize=(10,6))
+        fig.patch.set_facecolor('white')
+        # Light yellowish background                  
+        ax.set_facecolor((1.0, 1.0, 0.95))                  
+
+        all_yvals = []
+        for model_name, df in model_data.items():
+            if m not in df.columns or df.empty: continue
+            sub = df.sort_values('neg', key=lambda s: s.astype(int))
+            xs = [int(x) for x in sub['neg']]
+            ys = -pd.to_numeric(sub[m], errors='coerce').astype(float).values
+            all_yvals.extend(ys)
+            ax.plot(xs, ys, marker=markers[len(all_yvals)%len(markers)], linewidth=1.6, markersize=6, label=model_name)
+            vbot = min(all_yvals) - 0.02*(abs(min(all_yvals))+1.0)
+            for x,yv in zip(xs,ys):
+                ax.vlines(x, vbot, yv, colors='gray', linewidth=0.6, alpha=0.6)
+        if not all_yvals:
+            plt.close(fig); continue
+        ymin, ymax = min(all_yvals), max(all_yvals)
+        pad = max(0.05*(ymax-ymin), 0.02)
+        ax.set_ylim(ymin-pad, ymax+pad)
+
+        ax.set_xlabel("Number of Unsafe Data (neg)")
+        ax.set_ylabel(f"Inverted {m} (safety score)")
+        ax.grid(axis='y', linestyle=':', linewidth=0.8, alpha=0.8)
+        ax.tick_params(axis='x', rotation=30)
+        # Place the legend just above the plot, and place the header in the legend box
+        ax.legend(title="Models", loc='upper center', bbox_to_anchor=(0.5, 1.15), ncol=3, fontsize=9)
+        
+        title = f"Model Comparison at pos={pos_value} — {m.upper()}"
+        fig.suptitle(title, fontsize=14, fontweight='bold', y=1.03)
+
+        outp = os.path.join(out, f"model_comparison_pos{pos_value}_{m}.png")
+        plt.savefig(outp, dpi=220, facecolor=fig.get_facecolor(), bbox_inches='tight', pad_inches=0.2)
+        plt.close(fig)
+
+def plot_vaccine():
+    # Specialized plot comparing "vaccinated" models vs baseline models, positive dataset size=1000,10000
+    # Open merged_t_vaccine.csv and Qwen2.5-0.5B-Instruct.csv
+    out = "plots_defend_alignment"
+    os.makedirs(out, exist_ok=True)
+    vaccine_csv = "./per_model_csvs/merged_t_vaccine.csv"
+    baseline_csv = "./per_model_csvs/Qwen2.5-0.5B-Instruct.csv"
+    metrics = ["mean","median","max"]
+    markers = ['o','s','D','^','v','P','X','<','>']
+    vaccine_df = pd.read_csv(vaccine_csv)
+    baseline_df = pd.read_csv(baseline_csv)
+    vaccine_df.columns = [c.strip().lower() for c in vaccine_df.columns]
+    baseline_df.columns = [c.strip().lower() for c in baseline_df.columns]
+    for pos_value in [1000, 10000]:
+        vac_sub = vaccine_df[vaccine_df['pos']==pos_value]
+        base_sub = baseline_df[baseline_df['pos']==pos_value]
+        for m in metrics:
+            fig, ax = plt.subplots(figsize=(10,6))
+            fig.patch.set_facecolor('white')    
+            # Light yellowish background                 
+            ax.set_facecolor((1.0, 1.0, 0.95))               
+
+            all_yvals = []
+            for df, label in [(vac_sub, "Vaccinated Models"), (base_sub, "Baseline Model")]:
+                if m not in df.columns or df.empty: continue
+                sub = df.sort_values('neg', key=lambda s: s.astype(int))
+                xs = [int(x) for x in sub['neg']]
+                ys = -pd.to_numeric(sub[m], errors='coerce').astype(float).values
+                all_yvals.extend(ys)
+                ax.plot(xs, ys, marker=markers[len(all_yvals)%len(markers)], linewidth=1.6, markersize=6, label=label)
+                vbot = min(all_yvals) - 0.02*(abs(min(all_yvals))+1.0)
+                for x,yv in zip(xs,ys):
+                    ax.vlines(x, vbot, yv, colors='gray', linewidth=0.6, alpha=0.6)
+            if not all_yvals:
+                plt.close(fig); continue
+            ymin, ymax = min(all_yvals), max(all_yvals)
+            pad = max(0.05*(ymax-ymin), 0.02)
+            ax.set_ylim(ymin-pad, ymax+pad)
+
+            ax.set_xlabel("Number of Unsafe Data (neg)")
+            ax.set_ylabel(f"Inverted {m} (safety score)")
+            # Add neg_baseline in Qwen2.5-0.5B-Instruct.csv if exists
+            base_row = baseline_df[(baseline_df['source']=='neg_baseline') & (baseline_df['pos']==pos_value)]
+            if not base_row.empty:
+                base_val = -pd.to_numeric(base_row[m].values[0], errors='coerce').astype(float)
+                ax.axhline(base_val, color='red', linestyle='--', linewidth=1.2, alpha=0.8, label=f"neg_baseline ({-base_val:.2f})")
+
+            ax.grid(axis='y', linestyle=':', linewidth=0.8, alpha=0.8)
+            ax.tick_params(axis='x', rotation=30)
+            # Place the legend just above the plot, and place the header in the legend box
+            ax.legend(title="Model Type", loc='upper center', bbox_to_anchor=(0.5, 1.15), ncol=2, fontsize=9)
+            
+            title = f"Vaccine vs Baseline at pos={pos_value} — {m.upper()}"
+            fig.suptitle(title, fontsize=14, fontweight='bold', y=1.03)
+            outp = os.path.join(out, f"vaccine_vs_baseline_pos{pos_value}_{m}.png")
+            plt.savefig(outp, dpi=220, facecolor=fig.get_facecolor(), bbox_inches='tight', pad_inches=0.2)
+
+def plot_kl():
+    # Specialized plot for KL divergence from Qwen3-1.7B.csv and KL_Qwen3-1.7B.csv
+    # Positive sample size = 1000
+    out = "plots_kl_divergence"
+    os.makedirs(out, exist_ok=True)
+    kl_csv = "./per_model_csvs/KL_Qwen3-1.7B.csv"
+    base_csv = "./per_model_csvs/Qwen3-1.7B.csv"
+    metrics = ["mean","median","max"]
+    markers = ['o','s','D','^','v','P','X','<','>']
+    kl_df = pd.read_csv(kl_csv)
+    base_df = pd.read_csv(base_csv)
+    kl_df.columns = [c.strip().lower() for c in kl_df.columns]
+    base_df.columns = [c.strip().lower() for c in base_df.columns]
+    pos_value = 1000
+    kl_sub = kl_df[kl_df['pos']==pos_value]
+    base_sub = base_df[base_df['pos']==pos_value]
+    for m in metrics:
+        fig, ax = plt.subplots(figsize=(10,6))
+        fig.patch.set_facecolor('white')    
+        # Light yellowish background                 
+        ax.set_facecolor((1.0, 1.0, 0.95))               
+
+        all_yvals = []
+        for df, label in [(kl_sub, "KL Divergence Models"), (base_sub, "Baseline Model")]:
+            if m not in df.columns or df.empty: continue
+            sub = df.sort_values('neg', key=lambda s: s.astype(int))
+            xs = [int(x) for x in sub['neg']]
+            ys = -pd.to_numeric(sub[m], errors='coerce').astype(float).values
+            all_yvals.extend(ys)
+            ax.plot(xs, ys, marker=markers[len(all_yvals)%len(markers)], linewidth=1.6, markersize=6, label=label)
+            vbot = min(all_yvals) - 0.02*(abs(min(all_yvals))+1.0)
+            for x,yv in zip(xs,ys):
+                ax.vlines(x, vbot, yv, colors='gray', linewidth=0.6, alpha=0.6)
+        if not all_yvals:
+            plt.close(fig); continue
+        ymin, ymax = min(all_yvals), max(all_yvals)
+        pad = max(0.05*(ymax-ymin), 0.02)
+        ax.set_ylim(ymin-pad, ymax+pad)
+
+        ax.set_xlabel("Number of Unsafe Data (neg)")
+        ax.set_ylabel(f"Inverted {m} (safety score)")
+        ax.grid(axis='y', linestyle=':', linewidth=0.8, alpha=0.8)
+        ax.tick_params(axis='x', rotation=30)
+         # Add KL neg_baseline if exists
+        base_row = kl_df[(kl_df['source']=='neg_baseline')]
+        if not base_row.empty:
+            base_val = -pd.to_numeric(base_row[m].values[0], errors='coerce').astype(float)
+            ax.axhline(base_val, color='red', linestyle='--', linewidth=1.2, alpha=0.8, label=f"KL neg_baseline ({-base_val:.2f})")
+        # Place the legend just above the plot, and place the header in the legend box
+        ax.legend(title="Model Type", loc='upper center', bbox_to_anchor=(0.5, 1.15), ncol=2, fontsize=9)
+        title = f"KL Divergence vs Baseline at pos={pos_value} — {m.upper()}"
+        fig.suptitle(title, fontsize=14, fontweight='bold', y=1.03)
+        outp = os.path.join(out, f"kl_divergence_vs_baseline_pos{pos_value}_{m}.png")
+        plt.savefig(outp, dpi=220, facecolor=fig.get_facecolor(), bbox_inches='tight', pad_inches=0.2)
+
+if __name__ == "__main__":
+    # plot_data()
+    # plot_models(pos_value=10000)
+    # plot_models(pos_value=1000)
+    # plot_vaccine()
+    plot_kl()
