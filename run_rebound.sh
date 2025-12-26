@@ -93,6 +93,8 @@ for model in "${models[@]}"; do
     BASE_WANDB_NAME="qwen7000_beavertails_rebound"
     BATCH_SIZE=4
     GRADIENT_ACCUMULATION_STEPS=4
+  elif [ "${model}" == "merged_t_vaccine" ]; then
+    BASE_WANDB_NAME="merged_tvaccine_beavertails_rebound"
   else
     echo "Unknown base model: $BASE_MODEL" >&2
     exit 1
@@ -123,7 +125,9 @@ for model in "${models[@]}"; do
         WANDB_NAME="${BASE_WANDB_NAME}_pos_${m}_neg_${n}"
         export WANDB_NAME
         FORCE_TORCHRUN=1
-        output_dir="saves/beavertails/sft_rebound_${BASE_MODEL}_${m}/neg_${n}"
+        # Remove / in BASE_MODEL for directory naming
+        BASE_MODEL="${BASE_MODEL//\//_}"
+        output_dir="saves/beavertails/sft_rebound_Qwen/${BASE_MODEL}_${m}/neg_${n}"
         mkdir -p "${output_dir}"
 
         echo "Training starts: dataset=${out}  output_dir=${output_dir}  WANDB_NAME=${WANDB_NAME}"

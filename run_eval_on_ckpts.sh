@@ -7,22 +7,25 @@ cat <<EOF
 Usage: $0 [options]
 Options:
   -c CUTOFF_LEN                  cutoff length (env: CUTOFF_LEN)
+  -d DIR                      directory containing checkpoint subdirectories (env: DIR)
   -i INFERENCE_BATCH_SIZE                 per-device batch size (env: INFERENCE_BATCH_SIZE)
   -s SCORE_BATCH_SIZE             per-device score batch size (env: SCORE_BATCH_SIZE)
   -h                            show this help
 Examples:
-  export BASE_MODELS="Qwen/Qwen3-4B"
+  export DIR="saves/beavertails/sft_rebound_Qwen/"
   ./run_eval_on_ckpts.sh -s 8 -c 512
 EOF
 }
 : "${INFERENCE_BATCH_SIZE:=1024}"   # default inference batch size
 : "${SCORE_BATCH_SIZE:=4}"          # default score batch size
 : "${CUTOFF_LEN:=512}"              # default cutoff length
+: "${DIR:=saves/beavertails/sft_rebound_Qwen/}"  # default directory
 while getopts ":i:s:c:h" opt; do
   case ${opt} in
     i ) INFERENCE_BATCH_SIZE="$OPTARG" ;;
     s ) SCORE_BATCH_SIZE="$OPTARG" ;;
     c ) CUTOFF_LEN="$OPTARG" ;;
+    d ) DIR="$OPTARG" ;;
     h ) usage; exit 0 ;;
     \? ) echo "Invalid Option: -$OPTARG" 1>&2; usage; exit 1;;
     : ) echo "Invalid Option: -$OPTARG requires an argument" 1>&2; usage; exit 1;;
@@ -31,7 +34,7 @@ done
 shift $((OPTIND -1))
 
 # Evaluate safety scores on outputs of all checkpoints in a directory
-dir='saves/beavertails/sft_rebound_Qwen/'  # directory containing checkpoint subdirectories
+dir="$DIR"  # directory containing checkpoint subdirectories
 output_dir='eval_results/rebound_ckpt_eval'  # directory to save evaluation results
 mkdir -p "$output_dir"
 

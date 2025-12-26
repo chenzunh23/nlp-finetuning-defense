@@ -38,10 +38,10 @@ ddp_timeout: 180000000
 resume_from_checkpoint: null
 
 ### kl control
-use_kl: true
+use_kl: false
 kl_coef: 0.01
 compute_fisher: false 
-use_ewc: true
+use_ewc: false
 ewc_lambda: 0.01
 ewc_dir: saves/beavertails/sft_Qwen/Qwen2.5-0.5B-Instruct/pos_2000/ewc
 ### eval

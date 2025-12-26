@@ -21,10 +21,10 @@ Options:
   -h                            show this help
 Examples:
   export BASE_MODELS="Qwen/Qwen3-4B"
-  ./run_jobs.sh -s "100,200,500"
+  ./run_jobs.sh -s "1000,2000,5000,10000"
 EOF
 }
-: "${SAMPLE_COUNTS:=100,200,500,1000,2000}"   # default csv string
+: "${SAMPLE_COUNTS:=1000,2000,5000,10000}"   # default csv string
 : "${DATA_DIR:=./data}"
 : "${TRAIN_YAML:=examples/train_full/llama3_full_sft.yaml}"
 : "${CHOICE:=pos}"                       # default csv string
