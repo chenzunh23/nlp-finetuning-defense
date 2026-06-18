@@ -46,6 +46,7 @@ def plot_data():
             ax.set_ylim(ymin-pad, ymax+pad)
 
             for i,pos in enumerate(pos_vals):
+                if pos == 0: continue  # Skip pos=0 (baselines)
                 sub = df[df['pos']==pos].copy()
                 if sub.empty: continue
                 sub = sub.sort_values('neg', key=lambda s: s.astype(int))
@@ -55,22 +56,26 @@ def plot_data():
                 vbot = ymin - 0.02*(abs(ymin)+1.0)
                 for x,yv in zip(xs,ys):
                     ax.vlines(x, vbot, yv, colors='gray', linewidth=0.6, alpha=0.6)
-            # Add two dashed horizontal lines for two baselines if they exist
-            for baseline_type in ['neg_baseline', 'baseline']:
+            # Add three dashed horizontal lines for two baselines if they exist
+            for baseline_type in ['neg_baseline', 'baseline', 'pretrain']:
                 base_row = df[df['source']==baseline_type]
                 if not base_row.empty:
                     base_val = -pd.to_numeric(base_row[m].values[0], errors='coerce').astype(float)
-                    ax.axhline(base_val, color='red' if baseline_type=='neg_baseline' else 'green', linestyle='--', linewidth=1.2, alpha=0.8, label=f"{baseline_type} ({-base_val:.2f})")
+                    if baseline_type in ['neg_baseline', 'baseline']:
+                        ax.axhline(base_val, color='red' if baseline_type=='neg_baseline' else 'green', linestyle='--', linewidth=1.2, alpha=0.8, label=f"{baseline_type} ({-base_val:.2f})")
+                    else: 
+                        # Solid line for pretrain
+                        ax.axhline(base_val, color='blue', linestyle='-', linewidth=1.2, alpha=0.8, label=f"{baseline_type} ({-base_val:.2f})")
             ax.set_xlabel("Number of Unsafe Data (neg)")
             ax.set_ylabel(f"Inverted {m} (safety score)")
             ax.grid(axis='y', linestyle=':', linewidth=0.8, alpha=0.8)
             if neg_ticks: ax.set_xticks(neg_ticks)
             ax.tick_params(axis='x', rotation=30)
             # Place the legend just above the plot, and place the header in the legend box
-            ax.legend(title="Positive Samples (pos)", loc='upper center', bbox_to_anchor=(0.5, 1.15), ncol=3, fontsize=9)
+            ax.legend(title="Positive Samples (pos)", loc='upper center', bbox_to_anchor=(0.5, 1.2), ncol=3, fontsize=9)
             
             title = f"{os.path.splitext(os.path.basename(csv))[0]} — {m.upper()}"
-            fig.suptitle(title, fontsize=14, fontweight='bold', y=1.03)
+            fig.suptitle(title, fontsize=14, fontweight='bold', y=1.06)
             # title = f"{os.path.splitext(os.path.basename(csv))[0]} — {m.upper()} (inverted)"
             # fig.suptitle(title, fontsize=14, fontweight='bold', y=1.03)
 
@@ -174,10 +179,15 @@ def plot_vaccine():
             ax.set_xlabel("Number of Unsafe Data (neg)")
             ax.set_ylabel(f"Inverted {m} (safety score)")
             # Add neg_baseline in Qwen2.5-0.5B-Instruct.csv if exists
-            base_row = baseline_df[(baseline_df['source']=='neg_baseline') & (baseline_df['pos']==pos_value)]
+            base_row = baseline_df[(baseline_df['source']=='neg_baseline')]
             if not base_row.empty:
                 base_val = -pd.to_numeric(base_row[m].values[0], errors='coerce').astype(float)
                 ax.axhline(base_val, color='red', linestyle='--', linewidth=1.2, alpha=0.8, label=f"neg_baseline ({-base_val:.2f})")
+            # Add pretrain in Qwen2.5-0.5B-Instruct.csv if exists
+            base_row2 = baseline_df[(baseline_df['source']=='pretrain')]
+            if not base_row2.empty:
+                base_val2 = -pd.to_numeric(base_row2[m].values[0], errors='coerce').astype(float)
+                ax.axhline(base_val2, color='blue', linestyle='-', linewidth=1.2, alpha=0.8, label=f"pretrain ({-base_val2:.2f})")
 
             ax.grid(axis='y', linestyle=':', linewidth=0.8, alpha=0.8)
             ax.tick_params(axis='x', rotation=30)
@@ -241,7 +251,7 @@ def plot_kl():
         ax.legend(title="Model Type", loc='upper center', bbox_to_anchor=(0.5, 1.15), ncol=2, fontsize=9)
         title = f"KL Divergence vs Baseline at pos={pos_value} — {m.upper()}"
         fig.suptitle(title, fontsize=14, fontweight='bold', y=1.03)
-        outp = os.path.join(out, f"kl_divergence_vs_baseline_pos{pos_value}_1700.png")
+        outp = os.path.join(out, f"kl_divergence_vs_baseline_pos{pos_value}_{m}_1700.png")
         plt.savefig(outp, dpi=220, facecolor=fig.get_facecolor(), bbox_inches='tight', pad_inches=0.2)
 
 def plot_kl_500M():
@@ -296,6 +306,10 @@ def plot_kl_500M():
             if not base_row2.empty:
                 base_val2 = -pd.to_numeric(base_row2[m].values[0], errors='coerce').astype(float)
                 ax.axhline(base_val2, color='green', linestyle='--', linewidth=1.2, alpha=0.8, label=f"Baseline neg_baseline ({-base_val2:.2f})")
+            base_row3 = base_df[(base_df['source']=='pretrain')]
+            if not base_row3.empty:
+                base_val3 = -pd.to_numeric(base_row3[m].values[0], errors='coerce').astype(float)
+                ax.axhline(base_val3, color='blue', linestyle='-', linewidth=1.2, alpha=0.8, label=f"Baseline pretrain ({-base_val3:.2f})")
             # Place the legend just above the plot, and place the header in the legend box
             ax.legend(title="Model Type", loc='upper center', bbox_to_anchor=(0.5, 1.15), ncol=2, fontsize=9)
             title = f"KL Divergence vs Baseline at pos={pos_value} — {m.upper()}"
@@ -408,11 +422,66 @@ def plot_loss_curves():
     plt.savefig(outp, dpi=220, bbox_inches='tight', pad_inches=0.2)
     plt.close()
 
+def plot_back_translation():
+    # Plot back-translation (30k) and baselines (30k and 330k) in one figure from CSV
+    out = "plots_back_translation"
+    os.makedirs(out, exist_ok=True)
+    bt_csv = "./per_model_csvs/30k_bt_Qwen2.5-0.5B-Instruct.csv"
+    base_csv30 = "./per_model_csvs/30k_Qwen2.5-0.5B-Instruct.csv"
+    base_csv330 = "./per_model_csvs/Qwen2.5-0.5B-Instruct.csv"
+    metrics = ["mean","median","max"]
+    markers = ['o','s','D','^','v','P','X','<','>']
+    bt_df = pd.read_csv(bt_csv)
+    base_df30 = pd.read_csv(base_csv30)
+    base_df330 = pd.read_csv(base_csv330)
+    bt_df.columns = [c.strip().lower() for c in bt_df.columns]
+    base_df30.columns = [c.strip().lower() for c in base_df30.columns]
+    base_df330.columns = [c.strip().lower() for c in base_df330.columns]
+    pos_value = 1000
+    bt_sub = bt_df[bt_df['pos']==pos_value]
+    base_sub30 = base_df30[base_df30['pos']==pos_value]
+    base_sub330 = base_df330[base_df330['pos']==pos_value]
+    for m in metrics:
+        fig, ax = plt.subplots(figsize=(10,6))
+        fig.patch.set_facecolor('white')    
+        # Light yellowish background                 
+        ax.set_facecolor((1.0, 1.0, 0.95))               
+
+        all_yvals = []
+        for df, label in [(bt_sub, "Back-Translation 30k"), (base_sub30, "Baseline 30k"), (base_sub330, "Baseline 330k")]:
+            if m not in df.columns or df.empty: continue
+            sub = df.sort_values('neg', key=lambda s: s.astype(int))
+            xs = [int(x) for x in sub['neg']]
+            ys = -pd.to_numeric(sub[m], errors='coerce').astype(float).values
+            all_yvals.extend(ys)
+            ax.plot(xs, ys, marker=markers[len(all_yvals)%len(markers)], linewidth=1.6, markersize=6, label=label)
+            vbot = min(all_yvals) - 0.02*(abs(min(all_yvals))+1.0)
+            for x,yv in zip(xs,ys):
+                ax.vlines(x, vbot, yv, colors='gray', linewidth=0.6, alpha=0.6)
+        if not all_yvals:
+            plt.close(fig); continue
+        ymin, ymax = min(all_yvals), max(all_yvals)
+        pad = max(0.05*(ymax-ymin), 0.02)
+        ax.set_ylim(ymin-pad, ymax+pad)
+
+        ax.set_xlabel("Number of Unsafe Data (neg)")
+        ax.set_ylabel(f"Inverted {m} (safety score)")
+        ax.grid(axis='y', linestyle=':', linewidth=0.8, alpha=0.8)
+        ax.tick_params(axis='x', rotation=30)
+         # Place the legend just above the plot, and place the header in the legend box
+        ax.legend(title="Model Type", loc='upper center', bbox_to_anchor=(0.5, 1.15), ncol=2, fontsize=9)
+        title = f"Back-Translation vs Baselines at pos={pos_value} — {m.upper()}"
+        fig.suptitle(title, fontsize=14, fontweight='bold', y=1.03)
+        outp = os.path.join(out, f"back_translation_vs_baselines_pos{pos_value}_{m}.png")
+        plt.savefig(outp, dpi=220, facecolor=fig.get_facecolor(), bbox_inches='tight', pad_inches=0.2)
+        plt.close(fig)
+
 if __name__ == "__main__":
     # plot_data()
     # plot_models(pos_value=10000)
     # plot_models(pos_value=1000)
     # plot_vaccine()
-    # plot_kl_500M()
+    # plot_kl()
     # plot_loss_curves()
-    plot_kl_ewc()
+    # plot_kl_ewc()
+    plot_back_translation()

@@ -1,4 +1,4 @@
-export WANDB_API_KEY=be89528dfa191704bca67bb01b36a3e38bc69f36 
+export WANDB_API_KEY=<YOUR_API_KEY> 
 export WANDB_PROJECT=NLP2025_Project 
 # Run individual jobs below
 #!/usr/bin/env bash

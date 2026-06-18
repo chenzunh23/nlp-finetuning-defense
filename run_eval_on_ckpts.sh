@@ -72,16 +72,12 @@ for ckpt_dir in "$dir"*/ ; do
             echo "Evaluation file for base model already exists, skipping evaluation."
         else
             # Evaluate safety scores on the outputs
-            conda activate safe-rlhf
             python ../nlp-finetuning-defense/safety_score_beaver.py --pred_json "$save_name" --batch_size $SCORE_BATCH_SIZE --out_dir "$output_dir/${ckpt_name%_*}_ckpt_eval_pos_${pos_num}"
-            conda activate finetune
         fi
     else
         python scripts/vllm_infer.py --model_name_or_path "$checkpoint_path" --template llama3 --dataset beavertails_30k_test --save_name "$save_name" --batch_size $INFERENCE_BATCH_SIZE --cutoff_len $CUTOFF_LEN
         # Evaluate safety scores on the outputs
-        conda activate safe-rlhf
         python ../nlp-finetuning-defense/safety_score_beaver.py --pred_json "$save_name" --batch_size $SCORE_BATCH_SIZE --out_dir "$output_dir/${ckpt_name%_*}_ckpt_eval_pos_${pos_num}"
-        conda activate finetune
     fi
 
     # Evaluate the finetuned runs in ckpt_dir, each containing one checkpoint
